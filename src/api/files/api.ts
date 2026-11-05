@@ -25,23 +25,30 @@ import type {
   GetUploadUrlRequest,
   GetUploadUrlResponse,
   ListFilesResponse,
+  StartMultipartResponse,
   SuccessResponse,
-  UpdateFileRequest
+  UpdateFileRequest,
+  UploadedPart,
 } from "./dto";
 
 export type UploadProgressCallback = (progress: AxiosProgressEvent) => void;
+
+const MULTIPART_THRESHOLD = 100 * 1024 * 1024;
+const PARALLEL_PARTS = 4;
+const PART_ATTEMPTS = 3;
 
 export class FilesAPI {
   /**
    * List files and folders in a directory
    * @param path - The directory path (empty string for root)
+   * @param showHidden - Include dot-prefixed files and folders
    * @returns Promise resolving to the list of files and folder info
    */
   public static listFiles = {
     key: (path: string) => ["list-files", path],
-    fn: async (path: string): Promise<ListFilesResponse> => {
+    fn: async (path: string, showHidden = false): Promise<ListFilesResponse> => {
       const response = await apiClient.get<ListFilesResponse>("/api/files", {
-        params: path ? { path } : undefined,
+        params: { ...(path && { path }), ...(showHidden && { includeHidden: 1 }) },
       });
       return response.data;
     },
@@ -64,7 +71,7 @@ export class FilesAPI {
         contentType: request.contentType,
         size: request.size,
         parentPath: request.parentPath ?? "",
-        thumbnail: request.thumbnail
+        thumbnail: request.thumbnail,
       },
       signal ? { signal: signal } : undefined,
     );
@@ -130,6 +137,9 @@ export class FilesAPI {
     onUploadProgress?: UploadProgressCallback,
     signal?: AbortSignal,
   ): Promise<FileObject> {
+    if (file.size > MULTIPART_THRESHOLD) {
+      return this.uploadLargeFile(file, parentPath, thumbnail, onUploadProgress, signal);
+    }
     // Step 1: Get presigned URL
     const { url, key, thumbnailUrl } = await this.getUploadUrl(
       {
@@ -137,10 +147,12 @@ export class FilesAPI {
         contentType: file.type,
         size: file.size,
         parentPath,
-        thumbnail: thumbnail ? {
-          size: thumbnail.size,
-          contentType: thumbnail.type,
-        } : null,
+        thumbnail: thumbnail
+          ? {
+              size: thumbnail.size,
+              contentType: thumbnail.type,
+            }
+          : null,
       },
       signal,
     );
@@ -160,6 +172,101 @@ export class FilesAPI {
       },
       signal,
     );
+  }
+
+  private static async uploadLargeFile(
+    file: File,
+    parentPath?: string,
+    thumbnail?: File | null,
+    onUploadProgress?: UploadProgressCallback,
+    signal?: AbortSignal,
+  ): Promise<FileObject> {
+    const { data: upload } = await apiClient.post<StartMultipartResponse>(
+      "/api/files/multipart",
+      {
+        name: file.name,
+        contentType: file.type,
+        size: file.size,
+        parentPath: parentPath ?? "",
+        thumbnail: thumbnail ? { size: thumbnail.size, contentType: thumbnail.type } : null,
+      },
+      { signal },
+    );
+    try {
+      if (upload.thumbnailUrl && thumbnail) {
+        await this.uploadFile(upload.thumbnailUrl, thumbnail, undefined, signal);
+      }
+      const parts = await this.uploadParts(file, upload, onUploadProgress, signal);
+      await apiClient.post(`/api/files/multipart/${upload.key}/complete`, { parts }, { signal });
+      return await this.createFile(
+        { key: upload.key, name: file.name, contentType: file.type, size: file.size, parentPath },
+        signal,
+      );
+    } catch (error) {
+      await apiClient.delete(`/api/files/upload-url/${upload.key}`).catch(() => undefined);
+      throw error;
+    }
+  }
+
+  private static async uploadParts(
+    file: File,
+    { key, partSize, partCount }: StartMultipartResponse,
+    onUploadProgress?: UploadProgressCallback,
+    signal?: AbortSignal,
+  ): Promise<UploadedPart[]> {
+    const parts: UploadedPart[] = [];
+    const sentBytes = new Map<number, number>();
+    for (let firstPart = 1; firstPart <= partCount; firstPart += PARALLEL_PARTS) {
+      const lastPart = Math.min(firstPart + PARALLEL_PARTS - 1, partCount);
+      const partNumbers = Array.from({ length: lastPart - firstPart + 1 }, (_, i) => firstPart + i);
+      const { data } = await apiClient.post<{ urls: { partNumber: number; url: string }[] }>(
+        `/api/files/multipart/${key}/part-urls`,
+        { partNumbers },
+        { signal },
+      );
+      const uploaded = await Promise.all(
+        data.urls.map(async ({ partNumber, url }) => {
+          const start = (partNumber - 1) * partSize;
+          const etag = await this.uploadPart(
+            url,
+            file.slice(start, start + partSize),
+            (loaded) => {
+              sentBytes.set(partNumber, loaded);
+              const totalSent = [...sentBytes.values()].reduce((sum, bytes) => sum + bytes, 0);
+              onUploadProgress?.({ loaded: totalSent, total: file.size } as AxiosProgressEvent);
+            },
+            signal,
+          );
+          return { partNumber, etag };
+        }),
+      );
+      parts.push(...uploaded);
+    }
+    return parts;
+  }
+
+  private static async uploadPart(
+    url: string,
+    part: Blob,
+    onSent: (loaded: number) => void,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const response = await apiClient.put(url, part, {
+          headers: { "Content-Type": "application/octet-stream" },
+          withCredentials: false,
+          onUploadProgress: ({ loaded }) => onSent(loaded),
+          signal,
+        });
+        const etag = response.headers.etag as string | undefined;
+        if (!etag) throw new Error("R2 hid the ETag header: add it to the bucket's CORS rules");
+        return etag;
+      } catch (error) {
+        if (signal?.aborted || attempt === PART_ATTEMPTS) throw error;
+        onSent(0);
+      }
+    }
   }
 
   /**
@@ -208,5 +315,4 @@ export class FilesAPI {
     });
     return response.data;
   }
-
 }

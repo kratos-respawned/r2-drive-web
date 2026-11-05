@@ -50,6 +50,18 @@ export interface GetUploadUrlResponse {
   thumbnailUrl?: string | null;
 }
 
+export interface StartMultipartResponse {
+  key: string;
+  partSize: number;
+  partCount: number;
+  thumbnailUrl?: string | null;
+}
+
+export interface UploadedPart {
+  partNumber: number;
+  etag: string;
+}
+
 /**
  * Request payload for creating a file record
  */

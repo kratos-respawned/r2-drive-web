@@ -2,7 +2,6 @@ import { authClient } from "@/lib/auth";
 import type { FileRouteTypes } from "@/routeTree.gen";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { createRootRoute, Outlet, useLocation, useRouter } from "@tanstack/react-router";
-import { TanStackRouterDevtools } from "@tanstack/react-router-devtools";
 const RootLoader = () => {
   return <div className="grid place-items-center h-screen">Authenticating...</div>;
 };
@@ -36,7 +35,6 @@ const RootLayout = () => {
   return (
     <>
       <Outlet />
-      <TanStackRouterDevtools />
       <ReactQueryDevtools />
     </>
   );

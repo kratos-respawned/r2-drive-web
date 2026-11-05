@@ -12,10 +12,28 @@ import { RiFolder3Fill } from "@remixicon/react";
 import { useMutation } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { FileRow } from "./file-row";
+import { cardClassName, isHiddenName, isInHiddenFolder, selectedCardClassName } from "./fs-utils";
 import { useFolderStructure } from "./hooks/use-folder-structure";
+import { useExplorerStore } from "./store/explorer-store";
 
-export const Folder = ({ name, id, path }: { path: string; name: string; id: number }) => {
+export const Folder = ({
+  name,
+  id,
+  path,
+  updatedAt,
+}: {
+  path: string;
+  name: string;
+  id: number;
+  updatedAt: Date | string;
+}) => {
   const folderStructure = useFolderStructure();
+  const view = useExplorerStore((s) => s.view);
+  const selected = useExplorerStore((s) => s.selectedIds.includes(id));
+  const setInfoId = useExplorerStore((s) => s.setInfoId);
+  const hidden = isHiddenName(name);
+  const readOnly = hidden || isInHiddenFolder(folderStructure);
   const url = path.replace(/^\/+|\/+$/g, "");
 
   const [isRenaming, setIsRenaming] = useState(false);
@@ -74,52 +92,72 @@ export const Folder = ({ name, id, path }: { path: string; name: string; id: num
     };
   }, [isRenaming]);
 
+  const nameLabel = isRenaming ? (
+    <div ref={renameRef} className="max-w-[130px] h-[15px]">
+      <Input
+        ref={inputRef}
+        className=" w-full px-0 py-0 max-h-[15px] block"
+        type="text"
+        value={newName}
+        onChange={(e) => setNewName(e.target.value)}
+        onKeyDown={(e) => {
+          console.log(e.key);
+          if (e.key === "Enter" || e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            renameFolder.mutate();
+            setIsRenaming(false);
+          }
+        }}
+      />
+    </div>
+  ) : (
+    <p className="text-xs truncate font-bold" title={name}>
+      {view === "list" || name.length <= 15 ? name : name.slice(0, 15) + "..."}
+    </p>
+  );
+
   return (
     <ContextMenu>
       <ContextMenuTrigger>
-        <div
-          tabIndex={isRenaming ? undefined : 1}
-          onDoubleClick={openFolder}
-          className={cn(
-            "w-[164px] h-[173px] group relative aspect-square border border-black dark:border-white p-4 flex flex-col justify-between bg-white dark:bg-zinc-900 hover:bg-orange-50 dark:hover:bg-zinc-800 transition-all cursor-pointer hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] dark:hover:shadow-[6px_6px_0px_0px_rgba(255,255,255,1)] hover:-translate-y-1",
-          )}
-        >
-          <div className="flex justify-center items-center grow">
-            <RiFolder3Fill
-              className={cn(
-                " text-primary drop-shadow-md size-20 ",
-                renameFolder.isPending ? "animate-pulse" : "",
-              )}
-            />
-          </div>
-          <div className="mt-3 border-t border-gray-100 dark:border-gray-800 pt-3 group-hover:border-black/10 dark:group-hover:border-white/10">
-            {isRenaming ? (
-              <div ref={renameRef} className="max-w-[130px] h-[15px]">
-                <Input
-                  ref={inputRef}
-                  className=" w-full px-0 py-0 max-h-[15px] block"
-                  type="text"
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  onKeyDown={(e) => {
-                    console.log(e.key);
-                    if (e.key === "Enter" || e.key === "Escape") {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      renameFolder.mutate();
-                      setIsRenaming(false);
-                    }
-                  }}
-                />
-              </div>
-            ) : (
-              <p className="text-xs truncate font-bold" title="Design Assets">
-                {name.length > 15 ? name.slice(0, 15) + "..." : name}
-              </p>
+        {view === "list" ? (
+          <FileRow
+            id={id}
+            icon={<RiFolder3Fill className="text-primary drop-shadow-md size-5" />}
+            label={nameLabel}
+            kind="folder"
+            size="--"
+            modified={updatedAt}
+            hidden={hidden}
+            selected={selected}
+            onOpen={openFolder}
+          />
+        ) : (
+          <div
+            data-file-id={id}
+            tabIndex={isRenaming ? undefined : 1}
+            onDoubleClick={openFolder}
+            className={cn(
+              "group",
+              cardClassName,
+              selected && selectedCardClassName,
+              hidden && "opacity-60",
             )}
-            <p className="text-[10px] text-gray-500 mt-1 uppercase tracking-wide">12 files</p>
+          >
+            <div className="flex justify-center items-center grow">
+              <RiFolder3Fill
+                className={cn(
+                  " text-primary drop-shadow-md size-20 ",
+                  renameFolder.isPending ? "animate-pulse" : "",
+                )}
+              />
+            </div>
+            <div className="mt-3 border-t border-gray-100 dark:border-gray-800 pt-3 group-hover:border-black/10 dark:group-hover:border-white/10">
+              {nameLabel}
+              <p className="text-[10px] text-gray-500 mt-1 uppercase tracking-wide">folder</p>
+            </div>
           </div>
-        </div>
+        )}
       </ContextMenuTrigger>
       <ContextMenuContent>
         <ContextMenuItem asChild>
@@ -127,16 +165,21 @@ export const Folder = ({ name, id, path }: { path: string; name: string; id: num
             Open
           </Link>
         </ContextMenuItem>
-        <ContextMenuItem
-          onClick={() => {
-            setIsRenaming(true);
-          }}
-        >
-          Rename
-        </ContextMenuItem>
-        <ContextMenuItem variant="destructive" onClick={() => deleteFolder.mutate()}>
-          Delete
-        </ContextMenuItem>
+        <ContextMenuItem onClick={() => setInfoId(id)}>Get Info</ContextMenuItem>
+        {!readOnly && (
+          <>
+            <ContextMenuItem
+              onClick={() => {
+                setIsRenaming(true);
+              }}
+            >
+              Rename
+            </ContextMenuItem>
+            <ContextMenuItem variant="destructive" onClick={() => deleteFolder.mutate()}>
+              Delete
+            </ContextMenuItem>
+          </>
+        )}
       </ContextMenuContent>
     </ContextMenu>
   );

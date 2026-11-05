@@ -1,4 +1,5 @@
 import { Header } from "@/components/header";
+import { StorageMeter } from "@/components/storage-meter";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UploadsTable } from "@/modules/dashboard/uploads-table";
 import { createFileRoute } from "@tanstack/react-router";
@@ -46,6 +47,7 @@ function RouteComponent() {
           <span className="font-bold text-black dark:text-white">34 items</span> selected
         </div>
         <div className="flex gap-6 items-center">
+          <StorageMeter />
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 bg-green-500 rounded-none"></span>
             <span className="uppercase tracking-wider font-bold">System Online</span>

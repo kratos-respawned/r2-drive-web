@@ -33,6 +33,17 @@ const getFileUrlFromFileKey = async (fileId: number) => {
   return fileUrl.url;
 };
 
+export const cardClassName =
+  "w-[164px] h-[173px] relative aspect-square border border-black dark:border-white p-4 flex flex-col justify-between bg-white dark:bg-zinc-900 hover:bg-orange-50 dark:hover:bg-zinc-800 transition-all cursor-pointer hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] dark:hover:shadow-[6px_6px_0px_0px_rgba(255,255,255,1)] hover:-translate-y-1 in-data-[state=open]:bg-orange-50 dark:in-data-[state=open]:bg-zinc-800 in-data-[state=open]:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] dark:in-data-[state=open]:shadow-[6px_6px_0px_0px_rgba(255,255,255,1)] in-data-[state=open]:-translate-y-1";
+export const selectedCardClassName =
+  "bg-orange-50 dark:bg-zinc-800 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] dark:shadow-[6px_6px_0px_0px_rgba(255,255,255,1)] -translate-y-1";
+
+export const isHiddenName = (name: string) => name.startsWith(".");
+export const isInHiddenFolder = (path: string) => path.split("/").some(isHiddenName);
+
+export const formatDate = (date: Date | string | number) =>
+  new Date(date).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+
 export const FileIconFromFileType = ({
   fileType,
   className,

@@ -24,10 +24,26 @@ export const Header = () => {
         </span>
         Acme Inc.
       </Link>
+      <nav className="flex items-center gap-1 ml-6 mr-auto">
+        <HeaderLink to="/dashboard">Drive</HeaderLink>
+        <HeaderLink to="/library">Library</HeaderLink>
+      </nav>
       <UserDropdown />
     </header>
   );
 };
+
+function HeaderLink({ to, children }: { to: "/dashboard" | "/library"; children: string }) {
+  return (
+    <Link
+      to={to}
+      className="px-2 py-1 text-xs font-bold uppercase tracking-wider border border-transparent hover:border-foreground"
+      activeProps={{ className: "bg-primary text-primary-foreground" }}
+    >
+      {children}
+    </Link>
+  );
+}
 
 function UserDropdown() {
   const router = useRouter();

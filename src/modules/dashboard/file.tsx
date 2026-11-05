@@ -13,14 +13,19 @@ import { useMutation } from "@tanstack/react-query";
 import { Avatar as AvatarPrimitive } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
 import {
+  cardClassName,
   downloadFileFromFileId,
   FileIconFromFileType,
   getFileSize,
-  openFileFromFileId,
+  isHiddenName,
+  isInHiddenFolder,
   openFileInNewTabFromFileId,
+  selectedCardClassName,
   type FileTypeEnum,
 } from "./fs-utils";
+import { FileRow } from "./file-row";
 import { useFolderStructure } from "./hooks/use-folder-structure";
+import { useExplorerStore } from "./store/explorer-store";
 
 export const GenericFile = ({
   name,
@@ -28,14 +33,22 @@ export const GenericFile = ({
   type,
   sizeInKB,
   thumbnail,
+  updatedAt,
 }: {
   name: string;
   id: number;
   type: FileTypeEnum;
   sizeInKB: number;
   thumbnail: string | null;
+  updatedAt: Date | string;
 }) => {
   const folderStructure = useFolderStructure();
+  const view = useExplorerStore((s) => s.view);
+  const selected = useExplorerStore((s) => s.selectedIds.includes(id));
+  const setPreviewId = useExplorerStore((s) => s.setPreviewId);
+  const setInfoId = useExplorerStore((s) => s.setInfoId);
+  const hidden = isHiddenName(name);
+  const readOnly = hidden || isInHiddenFolder(folderStructure);
 
   const [isRenaming, setIsRenaming] = useState(false);
   const [newName, setNewName] = useState(name);
@@ -63,7 +76,7 @@ export const GenericFile = ({
     if (isRenaming || deleteFile.isPending) {
       return;
     }
-    openFileFromFileId(id);
+    setPreviewId(id);
   };
 
   useEffect(() => {
@@ -89,79 +102,112 @@ export const GenericFile = ({
     };
   }, [isRenaming]);
 
+  const nameLabel = isRenaming ? (
+    <div ref={renameRef} className="max-w-[130px] h-[15px]">
+      <Input
+        ref={inputRef}
+        className=" w-full px-0 py-0 max-h-[15px] block"
+        type="text"
+        value={newName}
+        onChange={(e) => setNewName(e.target.value)}
+        onKeyDown={(e) => {
+          console.log(e.key);
+          if (e.key === "Enter" || e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            renameFile.mutate();
+            setIsRenaming(false);
+          }
+        }}
+      />
+    </div>
+  ) : (
+    <p className="text-xs truncate font-bold" title={name}>
+      {view === "list" || name.length <= 15 ? name : name.slice(0, 15) + "..."}
+    </p>
+  );
+
+  const icon = (
+    <AvatarPrimitive.Root>
+      {thumbnail && (
+        <AvatarPrimitive.Image
+          src={getThumbnailUrl(thumbnail)}
+          alt={name}
+          className={cn("object-cover", view === "list" ? "size-5" : "size-20")}
+        />
+      )}
+      <AvatarPrimitive.Fallback>
+        <FileIconFromFileType
+          fileType={type}
+          className={cn(
+            "drop-shadow-md",
+            view === "list" ? "size-5" : "size-20",
+            deleteFile.isPending ? "animate-pulse" : "",
+          )}
+        />
+      </AvatarPrimitive.Fallback>
+    </AvatarPrimitive.Root>
+  );
+
   return (
     <ContextMenu>
       <ContextMenuTrigger>
-        <div
-          tabIndex={isRenaming ? undefined : 1}
-          className={cn(
-            "group w-[164px] h-[173px] relative aspect-square border border-black dark:border-white p-4 flex flex-col justify-between bg-white dark:bg-zinc-900 hover:bg-orange-50 dark:hover:bg-zinc-800 transition-all cursor-pointer hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] dark:hover:shadow-[6px_6px_0px_0px_rgba(255,255,255,1)] hover:-translate-y-1",
-          )}
-        >
-          <div onDoubleClick={openFile} className="flex justify-center items-center grow">
-            <AvatarPrimitive.Root>
-              {thumbnail && (
-                <AvatarPrimitive.Image
-                  src={getThumbnailUrl(thumbnail)}
-                  alt={name}
-                  className="size-20 object-cover"
-                />
-              )}
-              <AvatarPrimitive.Fallback>
-                <FileIconFromFileType
-                  fileType={type}
-                  className={cn(
-                    "drop-shadow-md size-20",
-                    deleteFile.isPending ? "animate-pulse" : "",
-                  )}
-                />
-              </AvatarPrimitive.Fallback>
-            </AvatarPrimitive.Root>
-          </div>
-          <div className="mt-3 border-t border-gray-100 dark:border-gray-800 pt-3 group-hover:border-black/10 dark:group-hover:border-white/10">
-            {isRenaming ? (
-              <div ref={renameRef} className="max-w-[130px] h-[15px]">
-                <Input
-                  ref={inputRef}
-                  className=" w-full px-0 py-0 max-h-[15px] block"
-                  type="text"
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  onKeyDown={(e) => {
-                    console.log(e.key);
-                    if (e.key === "Enter" || e.key === "Escape") {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      renameFile.mutate();
-                      setIsRenaming(false);
-                    }
-                  }}
-                />
-              </div>
-            ) : (
-              <p className="text-xs truncate font-bold" title="Design Assets">
-                {name.length > 15 ? name.slice(0, 15) + "..." : name}
-              </p>
+        {view === "list" ? (
+          <FileRow
+            id={id}
+            icon={icon}
+            label={nameLabel}
+            kind={type}
+            size={getFileSize(sizeInKB)}
+            modified={updatedAt}
+            hidden={hidden}
+            selected={selected}
+            onOpen={openFile}
+          />
+        ) : (
+          <div
+            data-file-id={id}
+            tabIndex={isRenaming ? undefined : 1}
+            className={cn(
+              "group",
+              cardClassName,
+              selected && selectedCardClassName,
+              hidden && "opacity-60",
             )}
-            <p className="text-[10px] text-gray-500 mt-1 uppercase tracking-wide">
-              {getFileSize(sizeInKB)} • {type}
-            </p>
+          >
+            <div onDoubleClick={openFile} className="flex justify-center items-center grow">
+              {icon}
+            </div>
+            <div className="mt-3 border-t border-gray-100 dark:border-gray-800 pt-3 group-hover:border-black/10 dark:group-hover:border-white/10">
+              {nameLabel}
+              <p className="text-[10px] text-gray-500 mt-1 uppercase tracking-wide">
+                {getFileSize(sizeInKB)} • {type}
+              </p>
+            </div>
           </div>
-        </div>
+        )}
       </ContextMenuTrigger>
       <ContextMenuContent>
-        <ContextMenuItem onClick={() => openFileInNewTabFromFileId(id)}>Open</ContextMenuItem>
+        <ContextMenuItem onClick={openFile}>Open</ContextMenuItem>
+        <ContextMenuItem onClick={() => openFileInNewTabFromFileId(id)}>
+          Open in New Tab
+        </ContextMenuItem>
         <ContextMenuItem onClick={() => downloadFileFromFileId(id, name)}>Download</ContextMenuItem>
-        <ContextMenuItem
-          onClick={() => {
-            setIsRenaming(true);
-          }}
-        >
-          Rename
-        </ContextMenuItem>
-        <ContextMenuItem variant="destructive" onClick={() => deleteFile.mutate()}>
-          Delete
-        </ContextMenuItem>
+        <ContextMenuItem onClick={() => setInfoId(id)}>Get Info</ContextMenuItem>
+        {!readOnly && (
+          <>
+            <ContextMenuItem
+              onClick={() => {
+                setIsRenaming(true);
+              }}
+            >
+              Rename
+            </ContextMenuItem>
+            <ContextMenuItem variant="destructive" onClick={() => deleteFile.mutate()}>
+              Delete
+            </ContextMenuItem>
+          </>
+        )}
       </ContextMenuContent>
     </ContextMenu>
   );
