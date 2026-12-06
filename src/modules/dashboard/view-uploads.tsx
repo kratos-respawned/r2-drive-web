@@ -19,6 +19,8 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
+import { encryptName } from "@/lib/e2e/crypto";
+import { currentKey } from "@/lib/e2e/key-store";
 import { queryClient } from "@/lib/query";
 import {
   RiArrowDownSFill,
@@ -30,6 +32,7 @@ import { useMutation } from "@tanstack/react-query";
 
 import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
+import { toast } from "sonner";
 
 import { useMachine } from "@xstate/react";
 import { useFolderStructure } from "./hooks/use-folder-structure";
@@ -66,7 +69,7 @@ export const NewFolder = () => {
   const { mutate: createFolder, isPending } = useMutation({
     mutationFn: async () => {
       await FilesAPI.createFolder({
-        name: newFolderName.trim(),
+        name: await encryptName(currentKey(), newFolderName.trim()),
         parentPath: folderStructure,
       });
     },
@@ -74,6 +77,9 @@ export const NewFolder = () => {
       queryClient.invalidateQueries({ queryKey: FilesAPI.listFiles.key(folderStructure) });
       setIsOpen(false);
       setNewFolderName("");
+    },
+    onError: (error) => {
+      toast.error(error.message);
     },
   });
   return (
@@ -121,7 +127,6 @@ export const NewFolder = () => {
         ref={folderInputRef}
         multiple
         onChange={handleFileChange}
-        // @ts-expect-error directory is not in the type definitions
         webkitdirectory
         className="hidden"
       />

@@ -7,11 +7,14 @@ import {
 } from "@/components/ui/context-menu";
 import { Input } from "@/components/ui/input";
 import { queryClient } from "@/lib/query";
+import { encryptName } from "@/lib/e2e/crypto";
+import { currentKey } from "@/lib/e2e/key-store";
 import { cn } from "@/lib/utils";
 import { RiFolder3Fill } from "@remixicon/react";
 import { useMutation } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import { useFolderStructure } from "./hooks/use-folder-structure";
 
 export const Folder = ({ name, id, path }: { path: string; name: string; id: number }) => {
@@ -34,10 +37,15 @@ export const Folder = ({ name, id, path }: { path: string; name: string; id: num
   });
   const renameFolder = useMutation({
     mutationFn: async () => {
-      await FilesAPI.updateFile({ id, name: newName.trim(), parentPath: folderStructure });
+      const encryptedName = await encryptName(currentKey(), newName.trim());
+      await FilesAPI.updateFile({ id, name: encryptedName, parentPath: folderStructure });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: FilesAPI.listFiles.key(folderStructure) });
+    },
+    onError: (error) => {
+      setNewName(name);
+      toast.error(error.message);
     },
   });
 

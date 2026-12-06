@@ -17,6 +17,8 @@
 
 import type { AxiosProgressEvent } from "axios";
 import apiClient from "../../lib/axios";
+import { encryptBlob, encryptedSize, encryptName, type DriveKey } from "../../lib/e2e/crypto";
+import { checkServerUrl } from "../../lib/utils";
 import type {
   CreateFileRequest,
   CreateFolderRequest,
@@ -26,10 +28,12 @@ import type {
   GetUploadUrlResponse,
   ListFilesResponse,
   SuccessResponse,
-  UpdateFileRequest
+  UpdateFileRequest,
 } from "./dto";
 
 export type UploadProgressCallback = (progress: AxiosProgressEvent) => void;
+
+const ENCRYPTED_CONTENT_TYPE = "application/octet-stream";
 
 export class FilesAPI {
   /**
@@ -64,7 +68,7 @@ export class FilesAPI {
         contentType: request.contentType,
         size: request.size,
         parentPath: request.parentPath ?? "",
-        thumbnail: request.thumbnail
+        thumbnail: request.thumbnail,
       },
       signal ? { signal: signal } : undefined,
     );
@@ -74,18 +78,18 @@ export class FilesAPI {
   /**
    * Upload a file to R2 using the presigned URL
    * @param uploadUrl - The presigned URL from getUploadUrl
-   * @param file - The File object to upload
+   * @param file - The File or Blob to upload
    * @param onUploadProgress - Optional callback for upload progress
    * @param signal - Optional abort signal
    * @returns Promise resolving when upload is complete
    */
   static async uploadFile(
     uploadUrl: string,
-    file: File,
+    file: Blob,
     onUploadProgress?: UploadProgressCallback,
     signal?: AbortSignal,
   ): Promise<void> {
-    await apiClient.put(uploadUrl, file, {
+    await apiClient.put(checkServerUrl(uploadUrl), file, {
       headers: {
         "Content-Type": file.type,
       },
@@ -109,6 +113,7 @@ export class FilesAPI {
         contentType: request.contentType,
         size: request.size,
         parentPath: request.parentPath ?? "",
+        enc: request.enc,
       },
       signal ? { signal: signal } : undefined,
     );
@@ -116,47 +121,49 @@ export class FilesAPI {
   }
 
   /**
-   * Complete file upload flow: get URL, upload to R2, create record
+   * Complete encrypted upload flow: get URL, encrypt, upload to R2, create record
+   * @param driveKey - The unlocked drive key
    * @param file - The File object to upload
-   * @param parentPath - Optional parent directory path
-   * @param thumbnail - Optional thumbnail URL
+   * @param parentPath - Optional parent directory path (already encrypted)
+   * @param thumbnail - Optional plaintext thumbnail
    * @param onUploadProgress - Optional callback for upload progress
    * @returns Promise resolving to the created file object
    */
   static async uploadFileComplete(
+    driveKey: DriveKey,
     file: File,
     parentPath?: string,
     thumbnail?: File | null,
     onUploadProgress?: UploadProgressCallback,
     signal?: AbortSignal,
   ): Promise<FileObject> {
-    // Step 1: Get presigned URL
+    const name = await encryptName(driveKey, file.name);
     const { url, key, thumbnailUrl } = await this.getUploadUrl(
       {
-        name: file.name,
-        contentType: file.type,
-        size: file.size,
+        name,
+        contentType: ENCRYPTED_CONTENT_TYPE,
+        size: encryptedSize(file.size),
         parentPath,
-        thumbnail: thumbnail ? {
-          size: thumbnail.size,
-          contentType: thumbnail.type,
-        } : null,
+        thumbnail: thumbnail
+          ? { size: encryptedSize(thumbnail.size), contentType: ENCRYPTED_CONTENT_TYPE }
+          : null,
       },
       signal,
     );
-    // Step 2: Upload to R2
     if (thumbnailUrl && thumbnail) {
-      await this.uploadFile(thumbnailUrl, thumbnail, undefined, signal);
+      const sealedThumbnail = await encryptBlob(driveKey, `thumb/${key}`, thumbnail, signal);
+      await this.uploadFile(thumbnailUrl, sealedThumbnail, undefined, signal);
     }
-    await this.uploadFile(url, file, onUploadProgress, signal);
-    // Step 3: Create file record
+    const sealedFile = await encryptBlob(driveKey, key, file, signal);
+    await this.uploadFile(url, sealedFile, onUploadProgress, signal);
     return this.createFile(
       {
         key,
-        name: file.name,
-        contentType: file.type,
-        size: file.size,
+        name,
+        contentType: ENCRYPTED_CONTENT_TYPE,
+        size: sealedFile.size,
         parentPath,
+        enc: 1,
       },
       signal,
     );
@@ -197,6 +204,17 @@ export class FilesAPI {
   }
 
   /**
+   * @param key The file's R2 key
+   * @returns Promise resolving to a fresh presigned URL for the file's thumbnail
+   */
+  static async getThumbnailUrl(key: string): Promise<{ url: string }> {
+    const response = await apiClient.get<{ url: string }>(
+      `/api/files/${encodeURIComponent(key)}/thumbnail-url`,
+    );
+    return response.data;
+  }
+
+  /**
    * Create a new folder
    * @param request - Folder creation request parameters
    * @returns Promise resolving to the created folder object
@@ -208,5 +226,4 @@ export class FilesAPI {
     });
     return response.data;
   }
-
 }

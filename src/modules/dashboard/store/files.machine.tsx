@@ -1,4 +1,5 @@
 import { FilesAPI } from "@/api/files/api";
+import { currentKey } from "@/lib/e2e/key-store";
 import { createCoverWebpThumbnail } from "@/lib/generate-thumb";
 import type { AxiosError, AxiosProgressEvent } from "axios";
 import { assign, fromPromise, setup } from "xstate";
@@ -58,6 +59,7 @@ export const createUploadMachine = () => {
         const { context, onUploadProgress } = input;
         const abortSignal = context.abortController?.signal ?? signal;
         await FilesAPI.uploadFileComplete(
+          currentKey(),
           context.file,
           context.parentPath,
           context.thumbnail,

@@ -8,9 +8,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { authClient } from "@/lib/auth";
+import { lockDrive } from "@/lib/e2e/key-store";
+import { queryClient } from "@/lib/query";
 import { cn } from "@/lib/utils";
 import { RiHardDrive3Fill } from "@remixicon/react";
 import { Link, useRouter } from "@tanstack/react-router";
+import { toast } from "sonner";
 
 export const Header = () => {
   return (
@@ -43,8 +46,10 @@ function UserDropdown() {
           .join("")
           .toUpperCase();
 
-  const logout = () => {
-    authClient.signOut();
+  const logout = async () => {
+    await authClient.signOut().catch(() => toast.error("Could not end the session on the server"));
+    queryClient.clear();
+    await lockDrive().catch(() => toast.error("Could not remove the key from this browser"));
     router.navigate({
       to: "/auth/login",
       search: {

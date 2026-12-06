@@ -1,4 +1,5 @@
 import { authClient } from "@/lib/auth";
+import { KeyGate } from "@/modules/keys/key-gate";
 import type { FileRouteTypes } from "@/routeTree.gen";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
 import { createRootRoute, Outlet, useLocation, useRouter } from "@tanstack/react-router";
@@ -17,7 +18,8 @@ const RootLayout = () => {
   const location = useLocation();
   if (isPending) return <RootLoader />;
   if (error) return <div>Error: {error.message}</div>;
-  if (!data?.user && !authRoutes.includes(location.pathname as FileRouteTypes["fullPaths"])) {
+  const isAuthRoute = authRoutes.includes(location.pathname as FileRouteTypes["fullPaths"]);
+  if (!data?.user && !isAuthRoute) {
     router.navigate({
       to: "/auth/login",
       search: {
@@ -25,7 +27,7 @@ const RootLayout = () => {
       },
     });
   }
-  if (data?.user && authRoutes.includes(location.pathname as FileRouteTypes["fullPaths"])) {
+  if (data?.user && isAuthRoute) {
     router.navigate({
       to: "/dashboard/$",
       params: {
@@ -35,7 +37,13 @@ const RootLayout = () => {
   }
   return (
     <>
-      <Outlet />
+      {data?.user && !isAuthRoute ? (
+        <KeyGate userId={data.user.id}>
+          <Outlet />
+        </KeyGate>
+      ) : (
+        <Outlet />
+      )}
       <TanStackRouterDevtools />
       <ReactQueryDevtools />
     </>

@@ -1,13 +1,6 @@
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Field,
-  FieldDescription,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-  FieldSeparator,
-} from "@/components/ui/field";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { authClient } from "@/lib/auth";
 import { cn } from "@/lib/utils";
@@ -32,31 +25,17 @@ export function LoginForm({ className, ...props }: React.ComponentProps<"div">) 
       callbackURL: window.location.origin,
     });
   });
-  const loginWithGithub = async () => {
-    await authClient.signIn.social({
-      provider: "github",
-      callbackURL: window.location.origin,
-    });
-  };
 
   return (
     <div className={cn("flex flex-col gap-6", className)} {...props}>
       <Card>
         <CardHeader className="text-center">
           <CardTitle className="text-xl">Welcome back</CardTitle>
-          <CardDescription>Sign in with your Github Account</CardDescription>
+          <CardDescription>Sign in with your email and password</CardDescription>
         </CardHeader>
         <CardContent>
           <form>
             <FieldGroup>
-              <Field>
-                <Button variant="outline" type="button" onClick={loginWithGithub}>
-                  Login with Github
-                </Button>
-              </Field>
-              <FieldSeparator className="*:data-[slot=field-separator-content]:bg-card">
-                Or continue with
-              </FieldSeparator>
               <Controller
                 name="email"
                 control={form.control}

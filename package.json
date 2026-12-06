@@ -9,7 +9,8 @@
     "lint": "oxlint",
     "format": "oxfmt",
     "check": "oxlint && tsc -b --noEmit",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --test 'src/**/*.test.ts'"
   },
   "dependencies": {
     "@air/react-drag-to-select": "^5.0.11",

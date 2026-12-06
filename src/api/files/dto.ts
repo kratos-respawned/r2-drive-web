@@ -13,6 +13,8 @@ export interface FileObject {
   size: number;
   thumbnail: string | null;
   contentType: string;
+  key: string | null;
+  enc: 0 | 1;
   createdAt: Date | string;
   updatedAt: Date | string;
 }
@@ -36,8 +38,8 @@ export interface GetUploadUrlRequest {
   size: number;
   parentPath?: string;
   thumbnail?: {
-    size: number,
-    contentType: string,
+    size: number;
+    contentType: string;
   } | null;
 }
 
@@ -59,6 +61,7 @@ export interface CreateFileRequest {
   contentType: string;
   size: number;
   parentPath?: string;
+  enc: 0 | 1;
 }
 
 /**
@@ -94,9 +97,10 @@ export interface SuccessResponse {
 
 export interface GetFileUrlResponse {
   url: string;
+  key: string | null;
+  enc: 0 | 1;
 }
 
 export interface GetThumbnailRequest {
   id: string;
 }
-

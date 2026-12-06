@@ -2,9 +2,11 @@ import type { FileObject } from "@/api/files/dto";
 import { GenericFile } from "./file";
 import { Folder } from "./folder";
 import { FileType, getFileType } from "./fs-utils";
+import { useThumbnailSrc } from "./hooks/use-thumbnail-src";
 
 export const FileView = ({ file }: { file: FileObject }) => {
   const fileType = getFileType(file.contentType);
+  const thumbnailSrc = useThumbnailSrc(file);
 
   switch (fileType) {
     case FileType.FOLDER:
@@ -16,7 +18,8 @@ export const FileView = ({ file }: { file: FileObject }) => {
           id={file.id}
           type={fileType}
           sizeInKB={file.size}
-          thumbnail={file.thumbnail}
+          enc={file.enc}
+          thumbnailSrc={thumbnailSrc}
         />
       );
   }

@@ -6,12 +6,14 @@ import {
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import { Input } from "@/components/ui/input";
-import { getThumbnailUrl } from "@/lib/generate-thumb";
+import { encryptName } from "@/lib/e2e/crypto";
+import { currentKey } from "@/lib/e2e/key-store";
 import { queryClient } from "@/lib/query";
 import { cn } from "@/lib/utils";
 import { useMutation } from "@tanstack/react-query";
 import { Avatar as AvatarPrimitive } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
 import {
   downloadFileFromFileId,
   FileIconFromFileType,
@@ -27,13 +29,15 @@ export const GenericFile = ({
   id,
   type,
   sizeInKB,
-  thumbnail,
+  enc,
+  thumbnailSrc,
 }: {
   name: string;
   id: number;
   type: FileTypeEnum;
   sizeInKB: number;
-  thumbnail: string | null;
+  enc: 0 | 1;
+  thumbnailSrc: string | undefined;
 }) => {
   const folderStructure = useFolderStructure();
 
@@ -52,10 +56,15 @@ export const GenericFile = ({
   });
   const renameFile = useMutation({
     mutationFn: async () => {
-      await FilesAPI.updateFile({ id, name: newName.trim(), parentPath: folderStructure });
+      const encryptedName = await encryptName(currentKey(), newName.trim());
+      await FilesAPI.updateFile({ id, name: encryptedName, parentPath: folderStructure });
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: FilesAPI.listFiles.key(folderStructure) });
+    },
+    onError: (error) => {
+      setNewName(name);
+      toast.error(error.message);
     },
   });
 
@@ -63,7 +72,7 @@ export const GenericFile = ({
     if (isRenaming || deleteFile.isPending) {
       return;
     }
-    openFileFromFileId(id);
+    openFileFromFileId({ id, name, enc });
   };
 
   useEffect(() => {
@@ -100,9 +109,9 @@ export const GenericFile = ({
         >
           <div onDoubleClick={openFile} className="flex justify-center items-center grow">
             <AvatarPrimitive.Root>
-              {thumbnail && (
+              {thumbnailSrc && (
                 <AvatarPrimitive.Image
-                  src={getThumbnailUrl(thumbnail)}
+                  src={thumbnailSrc}
                   alt={name}
                   className="size-20 object-cover"
                 />
@@ -150,8 +159,12 @@ export const GenericFile = ({
         </div>
       </ContextMenuTrigger>
       <ContextMenuContent>
-        <ContextMenuItem onClick={() => openFileInNewTabFromFileId(id)}>Open</ContextMenuItem>
-        <ContextMenuItem onClick={() => downloadFileFromFileId(id, name)}>Download</ContextMenuItem>
+        <ContextMenuItem onClick={() => openFileInNewTabFromFileId({ id, name, enc })}>
+          Open
+        </ContextMenuItem>
+        <ContextMenuItem onClick={() => downloadFileFromFileId({ id, name, enc })}>
+          Download
+        </ContextMenuItem>
         <ContextMenuItem
           onClick={() => {
             setIsRenaming(true);

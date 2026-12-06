@@ -14,19 +14,25 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { decryptPath } from "@/lib/e2e/crypto";
+import { currentKey } from "@/lib/e2e/key-store";
+import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useFolderStructure } from "./hooks/use-folder-structure";
 
 const MAX_BREADCRUMBS = 3;
 export const FsBreadcrumbs = () => {
   const folderStructure = useFolderStructure();
+  const { data: folderNames } = useQuery({
+    queryKey: ["folder-names", folderStructure],
+    queryFn: async () => (await decryptPath(currentKey(), folderStructure)).split("/"),
+  });
 
   const pathnameParts = folderStructure?.split("/").filter(Boolean) ?? [];
-  console.log({ pathnameParts });
 
-  const pathnameTree = pathnameParts?.map((part, index) => {
+  const pathnameTree = pathnameParts?.map((_, index) => {
     return {
-      name: part,
+      name: folderNames?.[index] ?? "",
       path: pathnameParts.slice(0, index + 1).join("/"),
     };
   });
