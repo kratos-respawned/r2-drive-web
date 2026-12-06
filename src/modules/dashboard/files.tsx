@@ -10,7 +10,7 @@ export const FileView = ({ file }: { file: FileObject }) => {
 
   switch (fileType) {
     case FileType.FOLDER:
-      return <Folder path={file.path} id={file.id} name={file.name} />;
+      return <Folder path={file.path} id={file.id} name={file.name} updatedAt={file.updatedAt} />;
     default:
       return (
         <GenericFile
@@ -20,6 +20,7 @@ export const FileView = ({ file }: { file: FileObject }) => {
           sizeInKB={file.size}
           enc={file.enc}
           thumbnailSrc={thumbnailSrc}
+          updatedAt={file.updatedAt}
         />
       );
   }

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { describe, it, type TestContext } from "node:test";
 import {
+  createEncryptor,
   createRecoveryKey,
   decryptBlob,
   decryptName,
@@ -152,6 +153,34 @@ describe("blobs", () => {
       assert.equal(await sha256(fromBuffer), file.plaintextSha256);
     });
   }
+
+  for (const file of vectors.files) {
+    it(`slices ${file.objectKey} into parts that join to the vector blob`, async (t) => {
+      withRandomBytes(t, fromHex(file.saltHex));
+      const plaintext = new Blob([pattern(file.plaintextSize)]);
+      const encryptor = await createEncryptor(key, file.objectKey, plaintext);
+      assert.equal(encryptor.size, file.encryptedSize);
+      const tinyParts = file.encryptedSize < 1000 ? [5, 36, 37] : [];
+      for (const partSize of [...tinyParts, 100_003, 777_777, 1_048_592, encryptor.size]) {
+        const parts: Blob[] = [];
+        for (let start = 0; start < encryptor.size; start += partSize) {
+          parts.push(await encryptor.slice(start, Math.min(start + partSize, encryptor.size)));
+        }
+        assert.equal(await sha256(new Blob(parts)), file.encryptedSha256, `part size ${partSize}`);
+      }
+    });
+  }
+
+  it("re-creates a part with the same bytes for the same salt", async (t) => {
+    const file = vectors.files.find((vector) => vector.plaintextSize > 1048576)!;
+    withRandomBytes(t, fromHex(file.saltHex));
+    const plaintext = new Blob([pattern(file.plaintextSize)]);
+    const encryptor = await createEncryptor(key, file.objectKey, plaintext);
+    const again = await createEncryptor(key, file.objectKey, plaintext);
+    const first = await sha256(await encryptor.slice(1_000_000, 1_100_000));
+    assert.equal(await sha256(await encryptor.slice(1_000_000, 1_100_000)), first);
+    assert.equal(await sha256(await again.slice(1_000_000, 1_100_000)), first);
+  });
 
   it("stops encrypting when the upload is cancelled", async () => {
     await assert.rejects(

@@ -3,9 +3,8 @@ import { useLocation } from "@tanstack/react-router";
 export const useFolderStructure = () => {
   const { pathname } = useLocation();
   const pathnameParts = pathname.split("/").filter(Boolean);
-  if (pathnameParts.at(0) !== "dashboard") {
-    throw new Error("Path is not a dashboard path");
-  }
+  // Mounted components still render once with the next route's path while leaving the dashboard.
+  if (pathnameParts.at(0) !== "dashboard") return "";
   pathnameParts.shift();
 
   const newPath = pathnameParts.join("/");

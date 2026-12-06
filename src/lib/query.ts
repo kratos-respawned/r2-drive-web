@@ -1,6 +1,7 @@
 import { QueryClient } from "@tanstack/react-query";
 
 export const THUMBNAIL_QUERY = "thumbnail";
+export const PREVIEW_QUERY = "preview";
 
 export const queryClient = new QueryClient({
   defaultOptions: {
@@ -14,8 +15,13 @@ export const queryClient = new QueryClient({
   },
 });
 
+const blobUrlOf = (data: unknown) =>
+  typeof data === "string" ? data : (data as { url?: unknown } | undefined)?.url;
+
 queryClient.getQueryCache().subscribe((event) => {
-  if (event.type !== "removed" || event.query.queryKey[0] !== THUMBNAIL_QUERY) return;
-  const objectUrl = event.query.state.data;
-  if (typeof objectUrl === "string") URL.revokeObjectURL(objectUrl);
+  if (event.type !== "removed") return;
+  const objectUrl = blobUrlOf(event.query.state.data);
+  if (typeof objectUrl === "string" && objectUrl.startsWith("blob:")) {
+    URL.revokeObjectURL(objectUrl);
+  }
 });

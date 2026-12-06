@@ -22,11 +22,12 @@ const securityHeaders = (): Plugin => {
     generateBundle() {
       const policy = [
         "default-src 'self'",
-        "script-src 'self'",
+        "script-src 'self' 'wasm-unsafe-eval'",
         "style-src 'self' 'unsafe-inline'",
         "font-src 'self' data:",
         `img-src 'self' blob: data: ${apiOrigin} https://*.r2.cloudflarestorage.com`,
-        "media-src 'self' blob: data:",
+        "media-src 'self' blob: data: https://*.r2.cloudflarestorage.com",
+        "frame-src 'self' blob: https://*.r2.cloudflarestorage.com",
         `connect-src 'self' ${apiOrigin} https://*.r2.cloudflarestorage.com`,
         "object-src 'none'",
         "base-uri 'self'",

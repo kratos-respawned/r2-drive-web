@@ -195,23 +195,42 @@ const chunkNonce = (index: number, isLast: boolean) => {
 const fileKey = (key: DriveKey, salt: Uint8Array<ArrayBuffer>, objectKey: string) =>
   deriveFromMaster(key.master, salt, `r2e1/file/${objectKey}`, AES_256, ["encrypt", "decrypt"]);
 
+export const createEncryptor = async (key: DriveKey, objectKey: string, data: Blob) => {
+  const salt = crypto.getRandomValues(new Uint8Array(32));
+  const chunkKey = await fileKey(key, salt, objectKey);
+  const chunkCount = Math.max(1, Math.ceil(data.size / CHUNK_SIZE));
+  const header = new Blob([MAGIC, salt]);
+
+  const sealChunk = async (index: number) => {
+    const chunk = await data.slice(index * CHUNK_SIZE, (index + 1) * CHUNK_SIZE).arrayBuffer();
+    const iv = chunkNonce(index, index === chunkCount - 1);
+    return new Blob([await crypto.subtle.encrypt({ name: "AES-GCM", iv }, chunkKey, chunk)]);
+  };
+
+  const slice = async (start: number, end: number, signal?: AbortSignal) => {
+    const parts: BlobPart[] = [header.slice(start, end)];
+    const firstChunk = Math.max(0, Math.floor((start - HEADER_SIZE) / SEALED_CHUNK_SIZE));
+    for (let index = firstChunk; index < chunkCount; index++) {
+      const chunkStart = HEADER_SIZE + index * SEALED_CHUNK_SIZE;
+      if (chunkStart >= end) break;
+      signal?.throwIfAborted();
+      const sealed = await sealChunk(index);
+      parts.push(sealed.slice(Math.max(0, start - chunkStart), end - chunkStart));
+    }
+    return new Blob(parts, { type: ENCRYPTED_TYPE });
+  };
+
+  return { size: encryptedSize(data.size), slice };
+};
+
 export const encryptBlob = async (
   key: DriveKey,
   objectKey: string,
   data: Blob,
   signal?: AbortSignal,
 ) => {
-  const salt = crypto.getRandomValues(new Uint8Array(32));
-  const chunkKey = await fileKey(key, salt, objectKey);
-  const chunkCount = Math.max(1, Math.ceil(data.size / CHUNK_SIZE));
-  const parts: BlobPart[] = [MAGIC, salt];
-  for (let index = 0; index < chunkCount; index++) {
-    signal?.throwIfAborted();
-    const chunk = await data.slice(index * CHUNK_SIZE, (index + 1) * CHUNK_SIZE).arrayBuffer();
-    const iv = chunkNonce(index, index === chunkCount - 1);
-    parts.push(new Blob([await crypto.subtle.encrypt({ name: "AES-GCM", iv }, chunkKey, chunk)]));
-  }
-  return new Blob(parts, { type: ENCRYPTED_TYPE });
+  const encryptor = await createEncryptor(key, objectKey, data);
+  return encryptor.slice(0, encryptor.size, signal);
 };
 
 export const decryptBlob = async (

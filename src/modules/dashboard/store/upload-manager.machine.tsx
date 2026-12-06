@@ -1,6 +1,6 @@
 import { FilesAPI } from "@/api/files/api";
 import { router } from "@/App";
-import { encryptedSize, nameError } from "@/lib/e2e/crypto";
+import { nameError } from "@/lib/e2e/crypto";
 import { queryClient } from "@/lib/query";
 import { nanoid } from "nanoid";
 import { toast } from "sonner";
@@ -14,13 +14,6 @@ import type {
 import { useUploadStore } from "./upload-store";
 
 const MAX_CONCURRENT_UPLOADS = 3;
-const MAX_UPLOAD_BYTES = 5368709120;
-
-const uploadProblem = (file: File) =>
-  nameError(file.name) ??
-  (encryptedSize(file.size) > MAX_UPLOAD_BYTES
-    ? "File is larger than the 5 GB upload limit."
-    : null);
 
 const uploadItemMachine = createUploadMachine();
 
@@ -39,11 +32,11 @@ export const uploadManagerMachine = setup({
       if (event.type !== "FILES_SELECTED") return {};
       const { addUpload } = useUploadStore.getState();
       const newIds: string[] = [];
-      const files = event.files.filter((file) => uploadProblem(file) === null);
-      const skipped = event.files.filter((file) => uploadProblem(file) !== null);
+      const files = event.files.filter((file) => nameError(file.name) === null);
+      const skipped = event.files.filter((file) => nameError(file.name) !== null);
       if (skipped.length > 0) {
         toast.error(`Skipped ${skipped.length} file(s) that cannot be uploaded`, {
-          description: skipped.map((file) => `${file.name}: ${uploadProblem(file)}`).join("; "),
+          description: skipped.map((file) => `${file.name}: ${nameError(file.name)}`).join("; "),
         });
       }
       if (files.length === 0) return {};

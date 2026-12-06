@@ -1,6 +1,5 @@
 import { FilesAPI } from "@/api/files/api";
-import { decryptBlob } from "@/lib/e2e/crypto";
-import { currentKey } from "@/lib/e2e/key-store";
+import { fetchDecrypted, readDriveFile } from "@/api/files/storage";
 import { checkServerUrl, cn } from "@/lib/utils";
 import {
   RiFile2Fill,
@@ -78,7 +77,7 @@ const TYPES_BY_EXTENSION: Record<string, string> = {
 };
 
 // a decrypted blob URL runs in this origin, which holds the key, so only types the browser cannot run as a page open inline
-const INLINE_TYPES = new Set([
+export const INLINE_TYPES = new Set([
   "image/jpeg",
   "image/png",
   "image/gif",
@@ -88,6 +87,7 @@ const INLINE_TYPES = new Set([
   "video/mp4",
   "video/webm",
   "video/ogg",
+  "video/quicktime",
   "audio/mpeg",
   "audio/mp4",
   "audio/aac",
@@ -104,27 +104,13 @@ export const contentTypeFromName = (name: string) => {
   return TYPES_BY_EXTENSION[extension] ?? "application/octet-stream";
 };
 
-export const fetchDecrypted = async (url: string, objectKey: string, type: string) => {
-  const response = await fetch(checkServerUrl(url));
-  if (!response.ok) throw new Error(`Download failed with status ${response.status}`);
-  return decryptBlob(currentKey(), objectKey, await response.blob(), type);
-};
-
 export const loadThumbnail = async (objectKey: string) => {
   const thumbnail = await FilesAPI.getThumbnailUrl(objectKey).catch((error) => {
     if (isAxiosError(error) && error.response?.status === 404) return null;
     throw error;
   });
   if (!thumbnail) return null;
-  return URL.createObjectURL(
-    await fetchDecrypted(thumbnail.url, `thumb/${objectKey}`, "image/webp"),
-  );
-};
-
-const fetchDecryptedFile = async (fileId: number, name: string) => {
-  const { url, key } = await FilesAPI.getFileUrl(fileId);
-  if (!key) throw new Error("File has no storage key");
-  return fetchDecrypted(url, key, contentTypeFromName(name));
+  return URL.createObjectURL(await fetchDecrypted(thumbnail.url, `thumb/${objectKey}`, ""));
 };
 
 const saveBlob = (blob: Blob, filename: string) => {
@@ -147,6 +133,17 @@ const showInTab = (tab: Window, blob: Blob) => {
 };
 
 type DriveFile = { id: number; name: string; enc: 0 | 1 };
+
+export const cardClassName =
+  "w-[164px] h-[173px] relative aspect-square border border-black dark:border-white p-4 flex flex-col justify-between bg-white dark:bg-zinc-900 hover:bg-orange-50 dark:hover:bg-zinc-800 transition-all cursor-pointer hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] dark:hover:shadow-[6px_6px_0px_0px_rgba(255,255,255,1)] hover:-translate-y-1 in-data-[state=open]:bg-orange-50 dark:in-data-[state=open]:bg-zinc-800 in-data-[state=open]:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] dark:in-data-[state=open]:shadow-[6px_6px_0px_0px_rgba(255,255,255,1)] in-data-[state=open]:-translate-y-1";
+export const selectedCardClassName =
+  "bg-orange-50 dark:bg-zinc-800 shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] dark:shadow-[6px_6px_0px_0px_rgba(255,255,255,1)] -translate-y-1";
+
+export const isHiddenName = (name: string) => name.startsWith(".");
+export const isInHiddenFolder = (path: string) => path.split("/").some(isHiddenName);
+
+export const formatDate = (date: Date | string | number) =>
+  new Date(date).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
 
 export const FileIconFromFileType = ({
   fileType,
@@ -174,12 +171,12 @@ export const FileIconFromFileType = ({
 };
 
 const openDecryptedInNewTab = async ({ id, name }: DriveFile) => {
-  if (!INLINE_TYPES.has(contentTypeFromName(name))) return downloadDecrypted(id, name);
+  if (!INLINE_TYPES.has(contentTypeFromName(name))) return downloadFileFromFileId({ id, name });
   // open the tab while the click still counts as a user action, so pop-up blockers allow it
   const tab = window.open("", "_blank");
   if (tab) tab.opener = null;
   try {
-    const blob = await fetchDecryptedFile(id, name);
+    const blob = await readDriveFile(id, contentTypeFromName(name));
     if (tab) showInTab(tab, blob);
     else saveBlob(blob, name);
   } catch {
@@ -188,9 +185,9 @@ const openDecryptedInNewTab = async ({ id, name }: DriveFile) => {
   }
 };
 
-const downloadDecrypted = async (id: number, name: string) => {
+export const downloadFileFromFileId = async ({ id, name }: { id: number; name: string }) => {
   try {
-    saveBlob(await fetchDecryptedFile(id, name), name);
+    saveBlob(await readDriveFile(id, contentTypeFromName(name)), name);
   } catch {
     toast.error(`Could not download ${name}`);
   }
@@ -200,17 +197,6 @@ export const openFileInNewTabFromFileId = async (file: DriveFile) => {
   if (file.enc) return openDecryptedInNewTab(file);
   const fileUrl = await getFileUrlFromFileKey(file.id);
   window.open(fileUrl, "_blank", "noopener,noreferrer");
-};
-export const openFileFromFileId = async (file: DriveFile) => {
-  if (file.enc) return openDecryptedInNewTab(file);
-  const fileUrl = await getFileUrlFromFileKey(file.id);
-  window.location.href = fileUrl;
-};
-export const downloadFileFromFileId = async ({ id, name, enc }: DriveFile) => {
-  if (enc) return downloadDecrypted(id, name);
-  const fileUrl = await getFileUrlFromFileKey(id);
-  const response = await fetch(fileUrl);
-  saveBlob(await response.blob(), name);
 };
 
 export const calculateUploadProgress = (progress: AxiosProgressEvent) => {
