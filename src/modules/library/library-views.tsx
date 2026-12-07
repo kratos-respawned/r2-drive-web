@@ -46,7 +46,7 @@ export const NothingHere = ({ children }: { children: string }) => (
 
 type LibraryItem = PreviewItem & { asset: Asset };
 
-const toLibraryItem = (asset: Asset, manifest: LibraryManifest, enc: 0 | 1): LibraryItem | null => {
+const toLibraryItem = (asset: Asset, manifest: LibraryManifest): LibraryItem | null => {
   const original = manifest.originals?.[asset.id];
   if (!original) return null;
   return {
@@ -56,7 +56,7 @@ const toLibraryItem = (asset: Asset, manifest: LibraryManifest, enc: 0 | 1): Lib
     contentType: asset.kind === AssetKind.VIDEO ? "video/mp4" : "image/jpeg",
     thumbnail: original.key,
     key: original.key,
-    enc,
+    enc: 1,
   };
 };
 
@@ -182,21 +182,19 @@ export const AssetGrid = ({
   db,
   assets,
   manifest,
-  enc,
   places,
 }: {
   db: Database;
   assets: Asset[];
   manifest: LibraryManifest;
-  enc: 0 | 1;
   places: Place[];
 }) => {
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [openIndex, setOpenIndex] = useState<number | null>(null);
 
   const openable = useMemo(
-    () => assets.flatMap((asset) => toLibraryItem(asset, manifest, enc) ?? []),
-    [assets, manifest, enc],
+    () => assets.flatMap((asset) => toLibraryItem(asset, manifest) ?? []),
+    [assets, manifest],
   );
   const months = useMemo(() => {
     const groups = new Map<string, Asset[]>();
@@ -224,7 +222,7 @@ export const AssetGrid = ({
               <AssetTile
                 key={asset.id}
                 asset={asset}
-                item={toLibraryItem(asset, manifest, enc)}
+                item={toLibraryItem(asset, manifest)}
                 onOpen={() =>
                   setOpenIndex(openable.findIndex((item) => item.asset.id === asset.id))
                 }
@@ -253,16 +251,8 @@ export const AssetGrid = ({
   );
 };
 
-const FaceCrop = ({
-  person,
-  objectKey,
-  enc,
-}: {
-  person: Person;
-  objectKey: string;
-  enc: 0 | 1;
-}) => {
-  const src = useThumbnailSrc({ enc, key: objectKey, thumbnail: objectKey });
+const FaceCrop = ({ person, objectKey }: { person: Person; objectKey: string }) => {
+  const src = useThumbnailSrc({ enc: 1, key: objectKey, thumbnail: objectKey });
   const imageWidth = person.cover_width ?? 1;
   const imageHeight = person.cover_height ?? 1;
   const side = Math.min(
@@ -319,12 +309,10 @@ const CollectionCard = ({
 export const PeopleGrid = ({
   people,
   manifest,
-  enc,
   onOpen,
 }: {
   people: Person[];
   manifest: LibraryManifest;
-  enc: 0 | 1;
   onOpen: (personId: number) => void;
 }) => {
   if (people.length === 0) return <NothingHere>No people found yet</NothingHere>;
@@ -341,7 +329,7 @@ export const PeopleGrid = ({
             icon={
               <div className="relative size-20 overflow-hidden flex items-center justify-center">
                 <RiUser3Fill className="size-14 text-primary drop-shadow-md" />
-                {thumbnail && <FaceCrop person={person} objectKey={thumbnail} enc={enc} />}
+                {thumbnail && <FaceCrop person={person} objectKey={thumbnail} />}
               </div>
             }
           />

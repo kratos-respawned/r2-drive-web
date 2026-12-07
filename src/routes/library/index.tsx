@@ -18,7 +18,11 @@ export const Route = createFileRoute("/library/")({
 });
 
 function LibrariesPage() {
-  const { data: libraries, isPending } = useQuery({
+  const {
+    data: libraries,
+    isPending,
+    error,
+  } = useQuery({
     queryKey: LibraryAPI.listLibraries.key,
     queryFn: LibraryAPI.listLibraries.fn,
   });
@@ -39,8 +43,12 @@ function LibrariesPage() {
             <EmptyMedia variant="icon" className="bg-primary">
               <RiFolderImageFill className="text-primary-foreground" />
             </EmptyMedia>
-            <EmptyTitle>Nothing to see here</EmptyTitle>
-            <EmptyDescription>Sync a library from the Mac app to view it here.</EmptyDescription>
+            <EmptyTitle>
+              {error ? "Could not open the libraries" : "Nothing to see here"}
+            </EmptyTitle>
+            <EmptyDescription>
+              {error?.message ?? "Sync a library from the Mac app to view it here."}
+            </EmptyDescription>
           </EmptyHeader>
         </Empty>
       )}

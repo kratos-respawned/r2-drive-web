@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { loadThumbnail } from "../fs-utils";
 
 const MAX_PARALLEL_THUMBNAILS = 6;
+const UNUSED_THUMBNAIL_LIFETIME = 30 * 60 * 1000;
 let runningThumbnails = 0;
 const waitingThumbnails: (() => void)[] = [];
 
@@ -40,6 +41,7 @@ export const useThumbnailSrc = ({
     queryKey: [THUMBNAIL_QUERY, key],
     queryFn: () => loadThumbnailInTurn(key!),
     enabled: enc === 1 && key !== null && thumbnail !== null,
+    gcTime: UNUSED_THUMBNAIL_LIFETIME,
   });
   if (enc === 1) return data ?? undefined;
   return thumbnail ? getThumbnailUrl(thumbnail) : undefined;

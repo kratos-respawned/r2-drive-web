@@ -18,6 +18,7 @@ export const FileView = ({ file }: { file: FileObject }) => {
           id={file.id}
           type={fileType}
           sizeInKB={file.size}
+          storageKey={file.key}
           enc={file.enc}
           thumbnailSrc={thumbnailSrc}
           updatedAt={file.updatedAt}

@@ -10,6 +10,7 @@ import { encryptName } from "@/lib/e2e/crypto";
 import { currentKey } from "@/lib/e2e/key-store";
 import { queryClient } from "@/lib/query";
 import { cn } from "@/lib/utils";
+import { RiLockUnlockLine } from "@remixicon/react";
 import { useMutation } from "@tanstack/react-query";
 import { Avatar as AvatarPrimitive } from "radix-ui";
 import { useEffect, useRef, useState } from "react";
@@ -34,6 +35,7 @@ export const GenericFile = ({
   id,
   type,
   sizeInKB,
+  storageKey,
   enc,
   thumbnailSrc,
   updatedAt,
@@ -42,6 +44,7 @@ export const GenericFile = ({
   id: number;
   type: FileTypeEnum;
   sizeInKB: number;
+  storageKey: string | null;
   enc: 0 | 1;
   thumbnailSrc: string | undefined;
   updatedAt: Date | string;
@@ -53,6 +56,7 @@ export const GenericFile = ({
   const setInfoId = useExplorerStore((s) => s.setInfoId);
   const hidden = isHiddenName(name);
   const readOnly = hidden || isInHiddenFolder(folderStructure);
+  const driveFile = { id, name, key: storageKey, enc };
 
   const [isRenaming, setIsRenaming] = useState(false);
   const [newName, setNewName] = useState(name);
@@ -131,9 +135,16 @@ export const GenericFile = ({
       />
     </div>
   ) : (
-    <p className="text-xs truncate font-bold" title={name}>
-      {view === "list" || name.length <= 15 ? name : name.slice(0, 15) + "..."}
-    </p>
+    <div className="flex items-center gap-1 min-w-0">
+      {!enc && (
+        <span title="Not encrypted: uploaded before encryption" className="shrink-0">
+          <RiLockUnlockLine aria-label="Not encrypted" className="size-3 text-orange-600" />
+        </span>
+      )}
+      <p className="text-xs truncate font-bold" title={name}>
+        {view === "list" || name.length <= 15 ? name : name.slice(0, 15) + "..."}
+      </p>
+    </div>
   );
 
   const icon = (
@@ -198,10 +209,12 @@ export const GenericFile = ({
       </ContextMenuTrigger>
       <ContextMenuContent>
         <ContextMenuItem onClick={openFile}>Open</ContextMenuItem>
-        <ContextMenuItem onClick={() => openFileInNewTabFromFileId({ id, name, enc })}>
-          Open in New Tab
-        </ContextMenuItem>
-        <ContextMenuItem onClick={() => downloadFileFromFileId({ id, name })}>
+        {enc === 1 && (
+          <ContextMenuItem onClick={() => openFileInNewTabFromFileId(driveFile)}>
+            Open in New Tab
+          </ContextMenuItem>
+        )}
+        <ContextMenuItem onClick={() => downloadFileFromFileId(driveFile)}>
           Download
         </ContextMenuItem>
         <ContextMenuItem onClick={() => setInfoId(id)}>Get Info</ContextMenuItem>

@@ -1,6 +1,7 @@
 import { FilesAPI } from "@/api/files/api";
+import type { FileObject } from "@/api/files/dto";
 import { fetchDecrypted, readDriveFile } from "@/api/files/storage";
-import { checkServerUrl, cn } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import {
   RiFile2Fill,
   RiFileTextFill,
@@ -29,10 +30,6 @@ export const getFileType = (contentType: string): FileTypeEnum => {
   if (contentType.startsWith("application/")) return FileType.DOCUMENT;
   if (contentType === "folder") return FileType.FOLDER;
   return FileType.OTHER;
-};
-const getFileUrlFromFileKey = async (fileId: number) => {
-  const fileUrl = await FilesAPI.getFileUrl(fileId);
-  return checkServerUrl(fileUrl.url);
 };
 
 const TYPES_BY_EXTENSION: Record<string, string> = {
@@ -104,13 +101,21 @@ export const contentTypeFromName = (name: string) => {
   return TYPES_BY_EXTENSION[extension] ?? "application/octet-stream";
 };
 
+const MAX_THUMBNAIL_BYTES = 10 * 1024 * 1024;
+
 export const loadThumbnail = async (objectKey: string) => {
   const thumbnail = await FilesAPI.getThumbnailUrl(objectKey).catch((error) => {
     if (isAxiosError(error) && error.response?.status === 404) return null;
     throw error;
   });
   if (!thumbnail) return null;
-  return URL.createObjectURL(await fetchDecrypted(thumbnail.url, `thumb/${objectKey}`, ""));
+  const image = await fetchDecrypted(
+    thumbnail.url,
+    `thumb/${objectKey}`,
+    "image/jpeg",
+    MAX_THUMBNAIL_BYTES,
+  );
+  return URL.createObjectURL(image);
 };
 
 const saveBlob = (blob: Blob, filename: string) => {
@@ -132,7 +137,7 @@ const showInTab = (tab: Window, blob: Blob) => {
   }, 10_000);
 };
 
-type DriveFile = { id: number; name: string; enc: 0 | 1 };
+export type DriveFile = Pick<FileObject, "id" | "name" | "key" | "enc">;
 
 export const cardClassName =
   "w-[164px] h-[173px] relative aspect-square border border-black dark:border-white p-4 flex flex-col justify-between bg-white dark:bg-zinc-900 hover:bg-orange-50 dark:hover:bg-zinc-800 transition-all cursor-pointer hover:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] dark:hover:shadow-[6px_6px_0px_0px_rgba(255,255,255,1)] hover:-translate-y-1 in-data-[state=open]:bg-orange-50 dark:in-data-[state=open]:bg-zinc-800 in-data-[state=open]:shadow-[6px_6px_0px_0px_rgba(0,0,0,1)] dark:in-data-[state=open]:shadow-[6px_6px_0px_0px_rgba(255,255,255,1)] in-data-[state=open]:-translate-y-1";
@@ -170,33 +175,28 @@ export const FileIconFromFileType = ({
   }
 };
 
-const openDecryptedInNewTab = async ({ id, name }: DriveFile) => {
-  if (!INLINE_TYPES.has(contentTypeFromName(name))) return downloadFileFromFileId({ id, name });
-  // open the tab while the click still counts as a user action, so pop-up blockers allow it
-  const tab = window.open("", "_blank");
-  if (tab) tab.opener = null;
+export const downloadFileFromFileId = async (file: DriveFile) => {
   try {
-    const blob = await readDriveFile(id, contentTypeFromName(name));
-    if (tab) showInTab(tab, blob);
-    else saveBlob(blob, name);
-  } catch {
-    tab?.close();
-    toast.error(`Could not open ${name}`);
-  }
-};
-
-export const downloadFileFromFileId = async ({ id, name }: { id: number; name: string }) => {
-  try {
-    saveBlob(await readDriveFile(id, contentTypeFromName(name)), name);
-  } catch {
-    toast.error(`Could not download ${name}`);
+    saveBlob(await readDriveFile(file, contentTypeFromName(file.name)), file.name);
+  } catch (error) {
+    toast.error(`Could not download ${file.name}`, { description: (error as Error).message });
   }
 };
 
 export const openFileInNewTabFromFileId = async (file: DriveFile) => {
-  if (file.enc) return openDecryptedInNewTab(file);
-  const fileUrl = await getFileUrlFromFileKey(file.id);
-  window.open(fileUrl, "_blank", "noopener,noreferrer");
+  const type = contentTypeFromName(file.name);
+  if (!file.enc || !INLINE_TYPES.has(type)) return downloadFileFromFileId(file);
+  // open the tab while the click still counts as a user action, so pop-up blockers allow it
+  const tab = window.open("", "_blank");
+  if (tab) tab.opener = null;
+  try {
+    const blob = await readDriveFile(file, type);
+    if (tab) showInTab(tab, blob);
+    else saveBlob(blob, file.name);
+  } catch (error) {
+    tab?.close();
+    toast.error(`Could not open ${file.name}`, { description: (error as Error).message });
+  }
 };
 
 export const calculateUploadProgress = (progress: AxiosProgressEvent) => {

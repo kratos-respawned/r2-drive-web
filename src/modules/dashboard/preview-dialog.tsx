@@ -1,12 +1,9 @@
-import { FilesAPI } from "@/api/files/api";
-import { fetchFromStorage } from "@/api/files/storage";
+import { readDriveFile } from "@/api/files/storage";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Spinner } from "@/components/ui/spinner";
-import { decryptBlob } from "@/lib/e2e/crypto";
-import { currentKey } from "@/lib/e2e/key-store";
 import { PREVIEW_QUERY } from "@/lib/query";
-import { checkServerUrl } from "@/lib/utils";
+import { TooLargeError } from "@/lib/read-body";
 import { RiArrowLeftSLine, RiArrowRightSLine, RiDownloadLine } from "@remixicon/react";
 import { useQuery } from "@tanstack/react-query";
 import { useRef, useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
@@ -19,7 +16,7 @@ import {
 import { useThumbnailSrc } from "./hooks/use-thumbnail-src";
 
 const MAX_TEXT_PREVIEW_KB = 1024;
-const MAX_DECRYPTED_PREVIEW_BYTES = 100 * 1024 * 1024;
+const MAX_PREVIEW_BYTES = 100 * 1024 * 1024;
 
 export type PreviewItem = {
   fileId: number;
@@ -37,31 +34,39 @@ const isTextFile = ({ contentType, sizeInKB = 0 }: PreviewItem) =>
   (contentType.startsWith("text/") || contentType === "application/json") &&
   sizeInKB < MAX_TEXT_PREVIEW_KB;
 
-const canPreview = (item: PreviewItem) =>
-  item.enc === 0 || INLINE_TYPES.has(item.contentType) || isTextFile(item);
+const canPreview = (item: PreviewItem) => INLINE_TYPES.has(item.contentType) || isTextFile(item);
+
+const driveFileOf = (item: PreviewItem) => ({
+  id: item.fileId,
+  name: item.name,
+  key: item.key,
+  enc: item.enc,
+});
 
 const loadPreview = async (item: PreviewItem): Promise<PreviewSource> => {
-  const file = await FilesAPI.getFileUrl(item.fileId);
-  if (!file.enc) {
-    const url = checkServerUrl(file.url);
-    if (!isTextFile(item)) return { url };
-    return { text: await (await fetchFromStorage(url)).text() };
+  try {
+    const blob = await readDriveFile(driveFileOf(item), item.contentType, MAX_PREVIEW_BYTES);
+    if (isTextFile(item)) return { text: await blob.text() };
+    return { url: URL.createObjectURL(blob) };
+  } catch (error) {
+    if (error instanceof TooLargeError) return { tooLarge: true };
+    throw error;
   }
-  if (!file.key) throw new Error("File has no storage key");
-  const response = await fetchFromStorage(file.url);
-  if (Number(response.headers.get("content-length")) > MAX_DECRYPTED_PREVIEW_BYTES) {
-    await response.body?.cancel();
-    return { tooLarge: true };
-  }
-  const blob = await decryptBlob(currentKey(), file.key, await response.blob(), item.contentType);
-  if (isTextFile(item)) return { text: await blob.text() };
-  return { url: URL.createObjectURL(blob) };
 };
 
-const NoPreview = ({ item, message }: { item: PreviewItem; message: string }) => (
+const NoPreview = ({
+  item,
+  message,
+  children,
+}: {
+  item: PreviewItem;
+  message: string;
+  children?: ReactNode;
+}) => (
   <div className="flex flex-col items-center gap-3">
     <FileIconFromFileType fileType={getFileType(item.contentType)} className="size-20" />
     <p className="text-[10px] text-gray-500 uppercase tracking-wide">{message}</p>
+    {children}
   </div>
 );
 
@@ -74,7 +79,7 @@ const PreviewBody = ({
 }) => {
   const [failed, setFailed] = useState(false);
   const stillImageSrc = useThumbnailSrc(item);
-  const showable = canPreview(item);
+  const showable = item.enc === 1 && canPreview(item);
   const { data: source, isError } = useQuery({
     queryKey: [PREVIEW_QUERY, item.fileId],
     queryFn: () => loadPreview(item),
@@ -86,6 +91,15 @@ const PreviewBody = ({
     <img src={stillImageSrc} alt={item.name} className="max-w-full max-h-full object-contain" />
   );
 
+  if (item.enc === 0) {
+    return (
+      <NoPreview item={item} message="Uploaded before encryption, so it can only be downloaded">
+        <Button variant="outline" onClick={() => downloadFileFromFileId(driveFileOf(item))}>
+          <RiDownloadLine /> Download
+        </Button>
+      </NoPreview>
+    );
+  }
   if (!showable) return stillImage || <NoPreview item={item} message="No preview available" />;
   if (isError) return stillImage || <NoPreview item={item} message="Could not load a preview" />;
   if (!source) return <Spinner />;
@@ -198,7 +212,7 @@ export const PreviewDialog = <Item extends PreviewItem>({
             variant="ghost"
             size="icon-sm"
             aria-label="Download"
-            onClick={() => downloadFileFromFileId({ id: item.fileId, name: item.name })}
+            onClick={() => downloadFileFromFileId(driveFileOf(item))}
           >
             <RiDownloadLine />
           </Button>

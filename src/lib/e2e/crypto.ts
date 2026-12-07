@@ -201,10 +201,25 @@ export const createEncryptor = async (key: DriveKey, objectKey: string, data: Bl
   const chunkCount = Math.max(1, Math.ceil(data.size / CHUNK_SIZE));
   const header = new Blob([MAGIC, salt]);
 
+  const sealedLength = (index: number) =>
+    Math.min(CHUNK_SIZE, data.size - index * CHUNK_SIZE) + TAG_SIZE;
+
   const sealChunk = async (index: number) => {
     const chunk = await data.slice(index * CHUNK_SIZE, (index + 1) * CHUNK_SIZE).arrayBuffer();
     const iv = chunkNonce(index, index === chunkCount - 1);
     return new Blob([await crypto.subtle.encrypt({ name: "AES-GCM", iv }, chunkKey, chunk)]);
+  };
+
+  // a chunk split across two parts is sealed once and shared, since sealing it again from changed bytes would reuse its nonce
+  const splitChunks = new Map<number, { sealed: Promise<Blob>; usedBytes: number }>();
+  const sealedChunk = (index: number, from: number, to: number) => {
+    const length = sealedLength(index);
+    if (from === 0 && to === length) return sealChunk(index);
+    const split = splitChunks.get(index) ?? { sealed: sealChunk(index), usedBytes: 0 };
+    split.usedBytes += to - from;
+    if (split.usedBytes < length) splitChunks.set(index, split);
+    else splitChunks.delete(index);
+    return split.sealed;
   };
 
   const slice = async (start: number, end: number, signal?: AbortSignal) => {
@@ -214,8 +229,10 @@ export const createEncryptor = async (key: DriveKey, objectKey: string, data: Bl
       const chunkStart = HEADER_SIZE + index * SEALED_CHUNK_SIZE;
       if (chunkStart >= end) break;
       signal?.throwIfAborted();
-      const sealed = await sealChunk(index);
-      parts.push(sealed.slice(Math.max(0, start - chunkStart), end - chunkStart));
+      const from = Math.max(0, start - chunkStart);
+      const to = Math.min(sealedLength(index), end - chunkStart);
+      const sealed = await sealedChunk(index, from, to);
+      parts.push(sealed.slice(from, to));
     }
     return new Blob(parts, { type: ENCRYPTED_TYPE });
   };

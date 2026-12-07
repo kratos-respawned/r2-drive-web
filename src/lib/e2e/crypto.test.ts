@@ -182,6 +182,31 @@ describe("blobs", () => {
     assert.equal(await sha256(await again.slice(1_000_000, 1_100_000)), first);
   });
 
+  it("seals a chunk split across parts once, even when the file changes under it", async () => {
+    const size = 3 * 1048576 + 5;
+    const readsByOffset = new Map<number, number>();
+    let edits = 0;
+    const changingFile = {
+      size,
+      slice: (start: number, end: number) => ({
+        arrayBuffer: async () => {
+          readsByOffset.set(start, (readsByOffset.get(start) ?? 0) + 1);
+          return new Uint8Array(Math.min(end, size) - start).fill(++edits).buffer;
+        },
+      }),
+    } as unknown as Blob;
+    const encryptor = await createEncryptor(key, "changing", changingFile);
+    const starts = Array.from(
+      { length: Math.ceil(encryptor.size / 777_777) },
+      (_, i) => i * 777_777,
+    );
+    const parts = await Promise.all(
+      starts.map((start) => encryptor.slice(start, Math.min(start + 777_777, encryptor.size))),
+    );
+    await decryptBlob(key, "changing", new Blob(parts));
+    assert.deepEqual([...readsByOffset.values()], [1, 1, 1, 1]);
+  });
+
   it("stops encrypting when the upload is cancelled", async () => {
     await assert.rejects(
       encryptBlob(key, "cancelled", new Blob([pattern(10)]), AbortSignal.abort()),

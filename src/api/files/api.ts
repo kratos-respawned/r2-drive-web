@@ -45,8 +45,15 @@ const ENCRYPTED_CONTENT_TYPE = "application/octet-stream";
 type Encryptor = Awaited<ReturnType<typeof createEncryptor>>;
 
 const MULTIPART_THRESHOLD = 100 * 1024 * 1024;
+const MIN_PART_SIZE = 16 * 1024 * 1024;
+const MAX_PARTS = 10_000;
 const PARALLEL_PARTS = 4;
 const PART_ATTEMPTS = 3;
+
+const partLayout = (size: number) => {
+  const partSize = Math.max(MIN_PART_SIZE, Math.ceil(size / MAX_PARTS));
+  return { partSize, partCount: Math.ceil(size / partSize) };
+};
 
 export class FilesAPI {
   /**
@@ -240,27 +247,37 @@ export class FilesAPI {
 
   private static async uploadParts(
     encryptor: Encryptor,
-    { key, partSize, partCount }: StartMultipartResponse,
+    upload: StartMultipartResponse,
     onUploadProgress?: UploadProgressCallback,
     signal?: AbortSignal,
   ): Promise<UploadedPart[]> {
+    const { partSize, partCount } = partLayout(encryptor.size);
+    if (upload.partSize !== partSize || upload.partCount !== partCount) {
+      throw new Error("The server asked for an unexpected part layout");
+    }
+    const stopParts = new AbortController();
+    const partSignal = signal ? AbortSignal.any([signal, stopParts.signal]) : stopParts.signal;
     const parts: UploadedPart[] = [];
     const sentBytes = new Map<number, number>();
     for (let firstPart = 1; firstPart <= partCount; firstPart += PARALLEL_PARTS) {
       const lastPart = Math.min(firstPart + PARALLEL_PARTS - 1, partCount);
       const partNumbers = Array.from({ length: lastPart - firstPart + 1 }, (_, i) => firstPart + i);
       const { data } = await apiClient.post<{ urls: { partNumber: number; url: string }[] }>(
-        `/api/files/multipart/${key}/part-urls`,
+        `/api/files/multipart/${upload.key}/part-urls`,
         { partNumbers },
         { signal },
       );
+      const urls = new Map(data.urls.map(({ partNumber, url }) => [partNumber, url]));
+      if (data.urls.length !== partNumbers.length || partNumbers.some((n) => !urls.has(n))) {
+        throw new Error("The server returned links for the wrong parts");
+      }
       const uploaded = await Promise.all(
-        data.urls.map(async ({ partNumber, url }) => {
+        partNumbers.map(async (partNumber) => {
           const start = (partNumber - 1) * partSize;
           const end = Math.min(start + partSize, encryptor.size);
           const etag = await this.uploadPart(
-            url,
-            await encryptor.slice(start, end, signal),
+            urls.get(partNumber)!,
+            await encryptor.slice(start, end, partSignal),
             (loaded) => {
               sentBytes.set(partNumber, loaded);
               const totalSent = [...sentBytes.values()].reduce((sum, bytes) => sum + bytes, 0);
@@ -269,11 +286,14 @@ export class FilesAPI {
                 total: encryptor.size,
               } as AxiosProgressEvent);
             },
-            signal,
+            partSignal,
           );
           return { partNumber, etag };
         }),
-      );
+      ).catch((error: unknown) => {
+        stopParts.abort();
+        throw error;
+      });
       parts.push(...uploaded);
     }
     return parts;

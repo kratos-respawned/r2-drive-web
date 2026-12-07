@@ -77,7 +77,6 @@ const LibraryContent = ({ library, db }: { library: RemoteLibrary; db: Database 
       db={db}
       assets={shownAssets}
       manifest={manifest}
-      enc={library.enc}
       places={places}
     />
   );
@@ -140,7 +139,6 @@ const LibraryContent = ({ library, db }: { library: RemoteLibrary; db: Database 
         <PeopleGrid
           people={people}
           manifest={manifest}
-          enc={library.enc}
           onOpen={(person) => navigate({ search: { tab, person } })}
         />
       ) : tab === "places" && placeId === undefined ? (
@@ -154,14 +152,18 @@ const LibraryContent = ({ library, db }: { library: RemoteLibrary; db: Database 
 
 function LibraryPage() {
   const { libraryId } = Route.useParams();
-  const { data: libraries, isPending } = useQuery({
+  const {
+    data: libraries,
+    isPending,
+    error: listError,
+  } = useQuery({
     queryKey: LibraryAPI.listLibraries.key,
     queryFn: LibraryAPI.listLibraries.fn,
   });
   const library = libraries?.find(({ manifest }) => manifest.libraryID === libraryId);
-  const { data: db, isError } = useQuery({
+  const { data: db, error: openError } = useQuery({
     queryKey: library ? LibraryAPI.openDatabase.key(library.manifest) : ["library-db"],
-    queryFn: () => LibraryAPI.openDatabase.fn(library?.indexFileId ?? 0),
+    queryFn: () => LibraryAPI.openDatabase.fn(library!.indexFile),
     enabled: Boolean(library),
     staleTime: Infinity,
   });
@@ -169,8 +171,10 @@ function LibraryPage() {
   if (library && db) return <LibraryContent library={library} db={db} />;
   return (
     <Shell bar={<span className="h-7" />} status="Loading library">
-      {isError || (!isPending && !library) ? (
-        <NothingHere>This library could not be opened</NothingHere>
+      {listError || openError || (!isPending && !library) ? (
+        <NothingHere>
+          {(listError ?? openError)?.message ?? "This library could not be opened"}
+        </NothingHere>
       ) : (
         <div className="grid place-items-center h-full">
           <Spinner />
