@@ -31,13 +31,11 @@ import { useMutation } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 
-import { useMachine } from "@xstate/react";
 import { useFolderStructure } from "./hooks/use-folder-structure";
-import { uploadManagerMachine } from "./store/upload-manager.machine";
+import { uploadManager } from "./store/upload-manager.machine";
 
 export const NewFolder = () => {
   const folderStructure = useFolderStructure();
-  const [, send] = useMachine(uploadManagerMachine);
 
   const [newFolderName, setNewFolderName] = useState("");
   const [isOpen, setIsOpen] = useState(false);
@@ -55,7 +53,7 @@ export const NewFolder = () => {
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const fileList = event.target.files;
     if (!fileList || fileList.length === 0) return;
-    send({
+    uploadManager.send({
       type: "FILES_SELECTED",
       files: Array.from(fileList),
       parentPath: folderStructure,

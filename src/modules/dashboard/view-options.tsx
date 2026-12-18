@@ -8,10 +8,10 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { RiArrowDownSFill, RiGridFill, RiListUnordered } from "@remixicon/react";
+import { Kbd, KbdGroup } from "@/components/ui/kbd";
+import { RiArrowDownSFill, RiCheckLine, RiGridFill, RiListUnordered } from "@remixicon/react";
 import { useExplorerStore, type SortField } from "./store/explorer-store";
 
 export const sortLabels: Record<SortField, string> = {
@@ -72,12 +72,19 @@ export const ViewOptions = () => {
           </DropdownMenuRadioGroup>
           <DropdownMenuSeparator />
           <DropdownMenuCheckboxItem
-            className="whitespace-nowrap"
+            className="whitespace-nowrap pr-2 [&>[data-slot=dropdown-menu-checkbox-item-indicator]]:hidden"
             checked={showHidden}
             onCheckedChange={toggleHidden}
           >
             Show hidden files
-            <DropdownMenuShortcut>⌘⇧.</DropdownMenuShortcut>
+            <span className="ml-auto flex items-center gap-2">
+              {showHidden && <RiCheckLine />}
+              <KbdGroup>
+                <Kbd>⌘</Kbd>
+                <Kbd>⇧</Kbd>
+                <Kbd>.</Kbd>
+              </KbdGroup>
+            </span>
           </DropdownMenuCheckboxItem>
         </DropdownMenuContent>
       </DropdownMenu>

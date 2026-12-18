@@ -3,7 +3,7 @@ import { router } from "@/App";
 import { queryClient } from "@/lib/query";
 import { nanoid } from "nanoid";
 import { toast } from "sonner";
-import { assign, setup } from "xstate";
+import { assign, createActor, setup } from "xstate";
 import { createUploadMachine } from "./files.machine";
 import type {
   UploadMachineInput,
@@ -106,3 +106,6 @@ export const uploadManagerMachine = setup({
   },
 });
 export type UploadMachineMachine = typeof uploadManagerMachine;
+
+// lives outside React so uploads keep running when the page that started them unmounts
+export const uploadManager = createActor(uploadManagerMachine).start();

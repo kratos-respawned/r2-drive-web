@@ -10,7 +10,7 @@ import {
 import { authClient } from "@/lib/auth";
 import { cn } from "@/lib/utils";
 import { RiHardDrive3Fill } from "@remixicon/react";
-import { Link, useRouter } from "@tanstack/react-router";
+import { Link, useMatchRoute, useRouter } from "@tanstack/react-router";
 
 export const Header = () => {
   return (
@@ -34,10 +34,15 @@ export const Header = () => {
 };
 
 function HeaderLink({ to, children }: { to: "/dashboard" | "/library"; children: string }) {
+  const matchRoute = useMatchRoute();
+  const onUploadsInDrive = to === "/dashboard" && matchRoute({ to: "/uploads" });
   return (
     <Link
       to={to}
-      className="px-2 py-1 text-xs font-bold uppercase tracking-wider border border-transparent hover:border-foreground"
+      className={cn(
+        "px-2 py-1 text-xs font-bold uppercase tracking-wider border border-transparent hover:border-foreground",
+        onUploadsInDrive && "bg-primary text-primary-foreground",
+      )}
       activeProps={{ className: "bg-primary text-primary-foreground" }}
     >
       {children}

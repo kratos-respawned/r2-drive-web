@@ -10,13 +10,11 @@ import {
 import { RiFileUploadLine, RiFolder3Fill } from "@remixicon/react";
 import { useRef } from "react";
 
-import { useMachine } from "@xstate/react";
 import { useFolderStructure } from "./hooks/use-folder-structure";
-import { uploadManagerMachine } from "./store/upload-manager.machine";
+import { uploadManager } from "./store/upload-manager.machine";
 
 export const EmptyFolder = () => {
   const folderStructure = useFolderStructure();
-  const [, send] = useMachine(uploadManagerMachine);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleUploadFile = () => {
@@ -26,7 +24,7 @@ export const EmptyFolder = () => {
   const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const fileList = event.target.files;
     if (!fileList || fileList.length === 0) return;
-    send({
+    uploadManager.send({
       type: "FILES_SELECTED",
       files: Array.from(fileList),
       parentPath: folderStructure,
